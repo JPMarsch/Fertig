@@ -26,11 +26,6 @@ bool isInWeek(DateTime moment, DateTime weekStart) {
   return !moment.isBefore(weekStart) && moment.isBefore(end);
 }
 
-/// Ein Wochenplan darf nur für Wochen festgelegt/geändert werden,
-/// die noch nicht begonnen haben.
-bool canEditPlan(DateTime weekStart, DateTime now) =>
-    weekStart.isAfter(weekStartOf(now));
-
 /// Abschlüsse dürfen nur in derselben Woche rückgängig gemacht werden,
 /// damit vergangene Wochen nicht nachträglich verändert werden.
 bool canUndoCompletion(DateTime completedAt, DateTime now) =>

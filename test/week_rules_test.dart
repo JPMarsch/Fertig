@@ -1,7 +1,7 @@
 import 'package:fertig/logic/format.dart';
+import 'package:fertig/logic/ranking.dart';
 import 'package:fertig/logic/week_rules.dart';
 import 'package:fertig/models/goal.dart';
-import 'package:fertig/models/week_plan.dart';
 import 'package:fertig/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,25 +56,68 @@ void main() {
     });
   });
 
-  group('Wochenplan', () {
-    test('nur für zukünftige Wochen änderbar', () {
-      final now = DateTime(2026, 12, 5);
-      expect(canEditPlan(DateTime(2026, 11, 30), now), isFalse); // laufende Woche
-      expect(canEditPlan(DateTime(2026, 11, 23), now), isFalse); // vergangen
-      expect(canEditPlan(DateTime(2026, 12, 7), now), isTrue); // nächste Woche
+  group('Priorisierung per Swipe', () {
+    /// Simuliert Swipes anhand einer "wahren" Reihenfolge.
+    List<String> rank(List<String> truth, {List<String> start = const []}) {
+      final toRank = truth.where((t) => !start.contains(t)).toList()..shuffle();
+      final s = RankingSession(ranked: start, toRank: toRank);
+      var swipes = 0;
+      while (!s.isDone) {
+        s.answer(higher: truth.indexOf(s.current!) < truth.indexOf(s.opponent!));
+        swipes++;
+      }
+      // binäre Suche: höchstens ceil(log2(n)) Swipes pro Ziel
+      expect(swipes, lessThanOrEqualTo(toRank.length * 4));
+      return s.ranked;
+    }
+
+    test('ordnet alle Ziele korrekt ein', () {
+      final truth = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+      for (var i = 0; i < 20; i++) {
+        expect(rank(truth), truth);
+      }
     });
 
-    test('Plan wird am Montag gesperrt', () {
-      var now = DateTime(2026, 12, 6, 22); // Sonntagabend
-      final state = AppState(clock: () => now);
-      final g = state.addGoal('Buch schreiben', subtasks: ['Kapitel 1']);
-      final next = state.upcomingWeekStart;
-      state.togglePlanItem(next, PlanItem(goalId: g.id, subtaskId: g.subtasks.first.id));
-      expect(state.planFor(next)!.items, hasLength(1));
+    test('fügt neue Ziele in bestehende Rangliste ein', () {
+      expect(rank(['a', 'b', 'c', 'd'], start: ['a', 'c', 'd']), ['a', 'b', 'c', 'd']);
+    });
 
-      now = DateTime(2026, 12, 7, 0, 1); // Montag
-      expect(state.currentWeekStart, next);
-      expect(() => state.togglePlanItem(next, PlanItem(goalId: g.id)), throwsStateError);
+    test('erstes Ziel braucht keinen Swipe', () {
+      final s = RankingSession(ranked: [], toRank: ['x', 'y']);
+      expect(s.current, 'y');
+      expect(s.opponent, 'x');
+      s.answer(higher: true);
+      expect(s.isDone, isTrue);
+      expect(s.ranked, ['y', 'x']);
+    });
+
+    test('Rangliste in AppState: offene, sortierte und neue Ziele', () {
+      final state = AppState(clock: () => DateTime(2026, 12, 2));
+      final a = state.addGoal('A');
+      final b = state.addGoal('B');
+      final c = state.addGoal('C');
+      state.setPriority([b.id, a.id]);
+      expect(state.rankedGoals, [b, a]);
+      expect(state.unrankedGoals, [c]);
+      expect(state.openGoals, [b, a, c]);
+      expect(state.rankOf(a), 2);
+      state.completeGoal(b);
+      expect(state.rankOf(a), 1);
+      state.moveRanked(0, 0);
+      state.deleteGoal(a);
+      expect(state.rankedGoals, isEmpty);
+    });
+  });
+
+  group('Kategorien', () {
+    test('Löschen einer Kategorie behält die Ziele', () {
+      final state = AppState(clock: () => DateTime(2026, 12, 2));
+      final cat = state.addCategory('Gesundheit', 0xFF2E8B6E);
+      final g = state.addGoal('Marathon', categoryId: cat.id);
+      expect(state.categoryOf(g), cat);
+      state.deleteCategory(cat);
+      expect(state.goals, [g]);
+      expect(g.categoryId, isNull);
     });
   });
 

@@ -32,6 +32,7 @@ class Goal {
     required this.title,
     required this.createdAt,
     this.note = '',
+    this.categoryId,
     this.completedAt,
     List<Subtask>? subtasks,
   }) : subtasks = subtasks ?? [];
@@ -39,6 +40,7 @@ class Goal {
   final String id;
   String title;
   String note;
+  String? categoryId;
   final DateTime createdAt;
   DateTime? completedAt;
   final List<Subtask> subtasks;
@@ -51,6 +53,7 @@ class Goal {
         'id': id,
         'title': title,
         'note': note,
+        'categoryId': categoryId,
         'createdAt': createdAt.toIso8601String(),
         'completedAt': completedAt?.toIso8601String(),
         'subtasks': subtasks.map((s) => s.toJson()).toList(),
@@ -60,6 +63,7 @@ class Goal {
         id: json['id'] as String,
         title: json['title'] as String,
         note: (json['note'] as String?) ?? '',
+        categoryId: json['categoryId'] as String?,
         createdAt: DateTime.parse(json['createdAt'] as String),
         completedAt: _parseDate(json['completedAt']),
         subtasks: ((json['subtasks'] as List?) ?? [])
