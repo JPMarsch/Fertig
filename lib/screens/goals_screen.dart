@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,7 +8,8 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/category_widgets.dart';
 import '../widgets/common.dart';
-import '../widgets/progress_ring.dart';
+import '../widgets/open_since.dart';
+import '../widgets/score_badge.dart';
 import 'goal_detail_screen.dart';
 
 class GoalsScreen extends StatefulWidget {
@@ -30,10 +32,11 @@ class _GoalsScreenState extends State<GoalsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final theme = Theme.of(context);
     if (_filter != null && _filter != '' && state.categoryById(_filter) == null) {
       _filter = null;
     }
-    final open = state.openGoals.where(_matches).toList();
+    final open = state.goalsByScore.where(_matches).toList();
     final done = state.doneGoals.where(_matches).toList();
     final anyGoals = state.goals.isNotEmpty;
     final hasUncategorized = state.goals.any((g) => g.categoryId == null);
@@ -44,52 +47,53 @@ class _GoalsScreenState extends State<GoalsScreen> {
         actions: [
           IconButton(
             tooltip: 'Kategorien',
-            icon: const Icon(Icons.category_outlined),
+            icon: const Icon(CupertinoIcons.tag),
             onPressed: () => showCategoryManager(context),
           ),
+          const SizedBox(width: 8),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Neues Ziel',
         onPressed: () => _addGoal(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Neues Ziel'),
+        child: const Icon(CupertinoIcons.add),
       ),
       body: !anyGoals
           ? Center(
               child: EmptyState(
-                icon: Icons.flag_rounded,
-                title: 'Was willst du fertig machen?',
-                text: 'Lege dein erstes Langzeitziel an und zerlege es in kleine Unterpunkte.',
-                action: FilledButton.icon(
-                  onPressed: () => _addGoal(context),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Erstes Ziel anlegen'),
+                icon: CupertinoIcons.flag,
+                title: 'Noch keine Ziele',
+                action: SizedBox(
+                  width: 200,
+                  child: FilledButton(
+                    onPressed: () => _addGoal(context),
+                    child: const Text('Erstes Ziel'),
+                  ),
                 ),
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
               children: [
                 if (state.categories.isNotEmpty)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.only(bottom: 12),
                     child: Row(
                       children: [
-                        _FilterChip(
+                        TextChip(
                           label: 'Alle',
                           selected: _filter == null,
                           onTap: () => setState(() => _filter = null),
                         ),
                         for (final c in state.categories)
-                          _FilterChip(
+                          TextChip(
                             label: c.name,
-                            color: Color(c.colorValue),
                             selected: _filter == c.id,
                             onTap: () => setState(() => _filter = c.id),
                           ),
                         if (hasUncategorized)
-                          _FilterChip(
+                          TextChip(
                             label: 'Ohne',
                             selected: _filter == '',
                             onTap: () => setState(() => _filter = ''),
@@ -98,31 +102,35 @@ class _GoalsScreenState extends State<GoalsScreen> {
                     ),
                   ),
                 if (open.isEmpty && done.isEmpty)
-                  const EmptyState(
-                    icon: Icons.filter_alt_off_rounded,
-                    title: 'Keine Ziele hier',
-                    text: 'In dieser Kategorie gibt es noch keine Ziele.',
-                  ),
-                for (final g in open) _GoalCard(goal: g),
+                  const EmptyState(icon: CupertinoIcons.line_horizontal_3_decrease, title: 'Leer'),
+                if (open.isNotEmpty)
+                  Group(children: [for (final g in open) _GoalRow(goal: g)]),
                 if (done.isNotEmpty) ...[
-                  SectionHeader('Fertig', icon: Icons.emoji_events_rounded,
-                      trailing: Text('${done.length}')),
-                  Card(
-                    child: Column(
-                      children: [
-                        for (final g in done)
-                          ListTile(
-                            leading: const Icon(Icons.emoji_events_rounded,
-                                color: AppColors.amber),
-                            title: Text(g.title),
-                            subtitle: Text(
-                                'Abgeschlossen am ${shortDate(g.completedAt!)}${g.completedAt!.year}'),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () => GoalsScreen.open(context, g),
-                          ),
-                      ],
+                  SectionHeader('Fertig',
+                      trailing: Text('${done.length}',
+                          style: theme.textTheme.labelSmall?.copyWith(color: context.muted))),
+                  if (done.isNotEmpty) Group(children: [
+                  for (final g in done)
+                    InkWell(
+                      onTap: () => GoalsScreen.open(context, g),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(g.title,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                      color: context.muted,
+                                      decoration: TextDecoration.lineThrough)),
+                            ),
+                            Text('${shortDate(g.completedAt!)}${g.completedAt!.year}',
+                                style: theme.textTheme.labelSmall
+                                    ?.copyWith(color: context.muted)),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ]),
                 ],
               ],
             ),
@@ -140,45 +148,58 @@ class _GoalsScreenState extends State<GoalsScreen> {
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
+/// Schlichter Text-Chip: ausgewählt = gefüllt in Vordergrundfarbe.
+class TextChip extends StatelessWidget {
+  const TextChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.color,
+    this.dot,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final Color? color;
+  final Color? dot;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final c = color ?? scheme.primary;
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-        showCheckmark: false,
-        avatar: color == null ? null : CircleAvatar(backgroundColor: c, radius: 5),
-        selectedColor: c.withValues(alpha: 0.18),
-        labelStyle: TextStyle(
-          fontWeight: FontWeight.w600,
-          color: selected ? c : scheme.onSurface,
+      padding: const EdgeInsets.only(right: 6, bottom: 6),
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? context.ink : context.fill,
+            border: Border.all(color: selected ? context.ink : context.line, width: 0.5),
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot != null) ...[
+                GoalDot(dot!, size: 6),
+                const SizedBox(width: 6),
+              ],
+              Text(label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: selected ? theme.scaffoldBackgroundColor : context.ink,
+                    fontWeight: FontWeight.w500,
+                  )),
+            ],
+          ),
         ),
-        shape: StadiumBorder(
-            side: BorderSide(color: selected ? c : scheme.outlineVariant)),
       ),
     );
   }
 }
 
-class _GoalCard extends StatelessWidget {
-  const _GoalCard({required this.goal});
+class _GoalRow extends StatelessWidget {
+  const _GoalRow({required this.goal});
 
   final Goal goal;
 
@@ -186,98 +207,48 @@ class _GoalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
-    final color = goalColor(state, goal);
-    final rank = state.rankOf(goal);
     final category = state.categoryOf(goal);
     final total = goal.subtasks.length;
     final done = goal.doneSubtaskCount;
-    final next = goal.subtasks.where((s) => !s.isDone).firstOrNull;
 
-    return Card(
-      child: InkWell(
-        onTap: () => GoalsScreen.open(context, goal),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 6, color: color),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-                  child: Row(
+    return InkWell(
+      onTap: () => GoalsScreen.open(context, goal),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(goal.title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Row(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (rank != null) ...[
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: color,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text('#$rank',
-                                        style: theme.textTheme.labelSmall?.copyWith(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w800)),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                if (category != null) CategoryPill(category: category),
-                              ],
-                            ),
-                            if (rank != null || category != null) const SizedBox(height: 8),
-                            Text(goal.title, style: theme.textTheme.titleMedium),
-                            const SizedBox(height: 4),
-                            Text(
-                              total == 0
-                                  ? 'Noch keine Unterpunkte'
-                                  : '$done von $total Unterpunkten',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant),
-                            ),
-                            if (next != null) ...[
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Icon(Icons.arrow_forward_rounded, size: 15, color: color),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text('Als Nächstes: ${next.title}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(color: color)),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ProgressRing(
-                        value: total == 0 ? 0 : done / total,
-                        size: 52,
-                        stroke: 6,
-                        colors: [color],
-                        track: color.withValues(alpha: 0.12),
-                        child: Text(
-                          total == 0 ? '–' : '${(done * 100 / total).round()}%',
-                          style: theme.textTheme.labelSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
+                      if (category != null) ...[
+                        Flexible(child: CategoryPill(category: category)),
+                        const SizedBox(width: 10),
+                      ],
+                      if (total > 0) ...[
+                        Text('$done/$total',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                                color: context.muted,
+                                fontFeatures: const [FontFeature.tabularFigures()])),
+                        const SizedBox(width: 10),
+                      ],
+                      OpenSince(goal: goal),
                     ],
                   ),
-                ),
+                  if (total > 0) ...[
+                    const SizedBox(height: 10),
+                    ThinBar(value: done / total, height: 2),
+                  ],
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 20),
+            ScoreBadge(score: state.scoreOf(goal)),
+          ],
         ),
       ),
     );
@@ -328,20 +299,20 @@ class _NewGoalSheetState extends State<_NewGoalSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Neues Langzeitziel', style: Theme.of(context).textTheme.headlineSmall),
+          Text('Neues Ziel', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 20),
           TextField(
             controller: _title,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-                labelText: 'Ziel', hintText: 'z. B. Marathon laufen'),
+                hintText: 'Ziel'),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _note,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Warum? (optional)'),
+            decoration: const InputDecoration(hintText: 'Warum? (optional)'),
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -349,18 +320,17 @@ class _NewGoalSheetState extends State<_NewGoalSheet> {
             runSpacing: 4,
             children: [
               for (final c in state.categories)
-                _FilterChip(
+                TextChip(
                   label: c.name,
-                  color: Color(c.colorValue),
+                  dot: Color(c.colorValue),
                   selected: _category == c.id,
                   onTap: () =>
                       setState(() => _category = _category == c.id ? null : c.id),
                 ),
-              ActionChip(
-                avatar: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Kategorie'),
-                shape: const StadiumBorder(),
-                onPressed: () async {
+              TextChip(
+                label: '+ Kategorie',
+                selected: false,
+                onTap: () async {
                   final c = await showCategoryEditor(context);
                   if (c != null) setState(() => _category = c.id);
                 },
@@ -373,13 +343,10 @@ class _NewGoalSheetState extends State<_NewGoalSheet> {
             minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Unterpunkte (einer pro Zeile)',
-              alignLabelWithHint: true,
-            ),
+            decoration: const InputDecoration(hintText: 'Unterpunkte – einer pro Zeile'),
           ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _save, child: const Text('Ziel anlegen')),
+          FilledButton(onPressed: _save, child: const Text('Anlegen')),
         ],
       ),
     );

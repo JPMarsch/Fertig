@@ -11,10 +11,10 @@ void seedDemo(AppState state) {
       DateTime(week.year, week.month, week.day - 7 * weeks + day, 18);
   final today = DateTime(now.year, now.month, now.day, 9);
 
-  final creative = GoalCategory(id: 'c-creative', name: 'Kreativ', colorValue: 0xFF9B5DE5);
-  final health = GoalCategory(id: 'c-health', name: 'Gesundheit', colorValue: 0xFF2E8B6E);
-  final learn = GoalCategory(id: 'c-learn', name: 'Lernen', colorValue: 0xFF4C6FD6);
-  final home = GoalCategory(id: 'c-home', name: 'Zuhause', colorValue: 0xFFE07A4F);
+  final creative = GoalCategory(id: 'c-creative', name: 'Kreativ', colorValue: 0xFF8C7393);
+  final health = GoalCategory(id: 'c-health', name: 'Gesundheit', colorValue: 0xFF7D8F7A);
+  final learn = GoalCategory(id: 'c-learn', name: 'Lernen', colorValue: 0xFF6F7F96);
+  final home = GoalCategory(id: 'c-home', name: 'Zuhause', colorValue: 0xFFB0705A);
 
   final book = Goal(
     categoryId: creative.id,

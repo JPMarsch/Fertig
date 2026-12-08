@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,7 +11,7 @@ void _lockedMessage(BuildContext context) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(const SnackBar(
-      content: Text('Abschlüsse aus vergangenen Wochen bleiben bestehen.'),
+      content: Text('Vergangene Wochen sind gesperrt.'),
     ));
 }
 
@@ -49,11 +50,8 @@ Future<void> toggleGoal(BuildContext context, Goal goal) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.flag_rounded, size: 32),
       title: const Text('Ziel abschließen?'),
-      content: Text(open > 0
-          ? '„${goal.title}“ hat noch $open offene Unterpunkte. Trotzdem als fertig markieren?'
-          : '„${goal.title}“ als fertig markieren?'),
+      content: open > 0 ? Text('Noch $open offene Unterpunkte.') : null,
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
         TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fertig!')),
@@ -76,36 +74,32 @@ class _CelebrationDialog extends StatelessWidget {
     final streak = context.read<AppState>().streak;
     return Dialog(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 20),
+        padding: const EdgeInsets.fromLTRB(28, 36, 28, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.3, end: 1),
-              duration: const Duration(milliseconds: 700),
+              tween: Tween(begin: 0.4, end: 1),
+              duration: const Duration(milliseconds: 600),
               curve: Curves.elasticOut,
               builder: (_, s, child) => Transform.scale(scale: s, child: child),
               child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
+                width: 72,
+                height: 72,
+                decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.amber.withValues(alpha: 0.18),
+                  color: AppColors.accent,
                 ),
-                child: const Icon(Icons.emoji_events_rounded,
-                    size: 56, color: AppColors.amber),
+                child: const Icon(CupertinoIcons.checkmark, size: 34, color: Colors.white),
               ),
             ),
             const SizedBox(height: 20),
-            Text('Woche geschafft!', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text(
-              streak > 1
-                  ? '$streak Wochen in Folge. Weiter so!'
-                  : 'Dein Wochenziel ist erreicht. Alles weitere ist Bonus.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
+            Text('Woche geschafft', style: theme.textTheme.headlineSmall),
+            if (streak > 1) ...[
+              const SizedBox(height: 4),
+              Text('$streak× in Folge',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: context.muted)),
+            ],
             const SizedBox(height: 24),
             FilledButton(
               onPressed: () => Navigator.pop(context),
@@ -128,8 +122,7 @@ class DoneCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final c = color ?? scheme.primary;
+    final c = color ?? AppColors.accent;
     return Semantics(
       button: true,
       checked: done,
@@ -138,23 +131,23 @@ class DoneCheck extends StatelessWidget {
         onTap: onTap,
         radius: 24,
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.fromLTRB(4, 10, 18, 10),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            width: 26,
-            height: 26,
+            width: 22,
+            height: 22,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: done ? c : Colors.transparent,
-              border: Border.all(color: done ? c : scheme.outline, width: 2),
+              border: Border.all(color: done ? c : context.muted, width: 1.5),
             ),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
               child: done
-                  ? const Icon(Icons.check_rounded,
-                      key: ValueKey(true), size: 17, color: Colors.white)
+                  ? const Icon(CupertinoIcons.checkmark,
+                      key: ValueKey(true), size: 13, color: Colors.white)
                   : const SizedBox(key: ValueKey(false)),
             ),
           ),

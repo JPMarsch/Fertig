@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,7 +6,7 @@ import '../models/category.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 
-/// Kleine farbige Kategorie-Pille.
+/// Kategorie als kleiner Punkt + Name.
 class CategoryPill extends StatelessWidget {
   const CategoryPill({super.key, required this.category, this.onDark = false});
 
@@ -14,20 +15,25 @@ class CategoryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Color(category.colorValue);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: onDark ? Colors.white.withValues(alpha: 0.18) : color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        category.name,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: onDark ? Colors.white : color,
-              fontWeight: FontWeight.w700,
-            ),
-      ),
+    final fg = onDark ? Colors.white.withValues(alpha: 0.7) : context.muted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: Color(category.colorValue), shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            category.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: fg),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -99,8 +105,8 @@ class _CategoryEditorState extends State<_CategoryEditor> {
                   onTap: () => setState(() => _color = c.toARGB32()),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
-                    width: 36,
-                    height: 36,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
                       color: c,
                       shape: BoxShape.circle,
@@ -108,11 +114,11 @@ class _CategoryEditorState extends State<_CategoryEditor> {
                         color: _color == c.toARGB32()
                             ? Theme.of(context).colorScheme.onSurface
                             : Colors.transparent,
-                        width: 3,
+                        width: 2,
                       ),
                     ),
                     child: _color == c.toARGB32()
-                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
+                        ? const Icon(CupertinoIcons.checkmark, color: Colors.white, size: 16)
                         : null,
                   ),
                 ),
@@ -146,22 +152,21 @@ Future<({String? id})?> pickCategory(BuildContext context, {String? current}) {
               child: Text('Kategorie', style: theme.textTheme.headlineSmall),
             ),
             ListTile(
-              leading: const Icon(Icons.block_rounded),
+              leading: const Icon(CupertinoIcons.minus_circle, size: 20),
               title: const Text('Keine'),
-              trailing: current == null ? const Icon(Icons.check_rounded) : null,
+              trailing: current == null ? const Icon(CupertinoIcons.checkmark, size: 18) : null,
               onTap: () => Navigator.pop(ctx, (id: null)),
             ),
             for (final c in state.categories)
               ListTile(
-                leading: CircleAvatar(radius: 10, backgroundColor: Color(c.colorValue)),
+                leading: CircleAvatar(radius: 5, backgroundColor: Color(c.colorValue)),
                 title: Text(c.name),
-                trailing: current == c.id ? const Icon(Icons.check_rounded) : null,
+                trailing: current == c.id ? const Icon(CupertinoIcons.checkmark, size: 18) : null,
                 onTap: () => Navigator.pop(ctx, (id: c.id)),
               ),
             ListTile(
-              leading: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
-              title: Text('Neue Kategorie',
-                  style: TextStyle(color: theme.colorScheme.primary)),
+              leading: const Icon(CupertinoIcons.add, size: 20),
+              title: const Text('Neue Kategorie'),
               onTap: () async {
                 final c = await showCategoryEditor(ctx);
                 if (c != null && ctx.mounted) Navigator.pop(ctx, (id: c.id));
@@ -192,28 +197,21 @@ Future<void> showCategoryManager(BuildContext context) {
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
               child: Text('Kategorien', style: theme.textTheme.headlineSmall),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text('Ordne deine Ziele in Lebensbereiche ein.',
-                  style: theme.textTheme.bodySmall),
-            ),
             for (final c in state.categories)
               ListTile(
-                leading: CircleAvatar(radius: 10, backgroundColor: Color(c.colorValue)),
+                leading: CircleAvatar(radius: 5, backgroundColor: Color(c.colorValue)),
                 title: Text(c.name),
                 subtitle: Text(
                     '${state.goals.where((g) => g.categoryId == c.id).length} Ziele'),
                 onTap: () => showCategoryEditor(ctx, existing: c),
                 trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: Icon(CupertinoIcons.trash, size: 18, color: context.muted),
                   tooltip: 'Löschen',
                   onPressed: () async {
                     final ok = await showDialog<bool>(
                       context: ctx,
                       builder: (d) => AlertDialog(
                         title: Text('„${c.name}“ löschen?'),
-                        content: const Text(
-                            'Die Ziele bleiben erhalten und sind danach ohne Kategorie.'),
                         actions: [
                           TextButton(
                               onPressed: () => Navigator.pop(d, false),
@@ -230,10 +228,9 @@ Future<void> showCategoryManager(BuildContext context) {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: FilledButton.icon(
+              child: FilledButton(
                 onPressed: () => showCategoryEditor(ctx),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Kategorie anlegen'),
+                child: const Text('Neue Kategorie'),
               ),
             ),
           ],

@@ -3,11 +3,15 @@ class Subtask {
   Subtask({
     required this.id,
     required this.title,
+    this.createdAt,
     this.completedAt,
   });
 
   final String id;
   String title;
+
+  /// Wann der Unterpunkt angelegt wurde (null bei älteren Daten).
+  final DateTime? createdAt;
   DateTime? completedAt;
 
   bool get isDone => completedAt != null;
@@ -15,12 +19,14 @@ class Subtask {
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
+        'createdAt': createdAt?.toIso8601String(),
         'completedAt': completedAt?.toIso8601String(),
       };
 
   factory Subtask.fromJson(Map<String, dynamic> json) => Subtask(
         id: json['id'] as String,
         title: json['title'] as String,
+        createdAt: _parseDate(json['createdAt']),
         completedAt: _parseDate(json['completedAt']),
       );
 }

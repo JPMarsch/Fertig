@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../logic/scoring.dart';
 import '../logic/week_rules.dart';
 import '../models/category.dart';
 import '../models/goal.dart';
@@ -46,6 +47,26 @@ class AppState extends ChangeNotifier {
   int? rankOf(Goal goal) {
     final i = rankedGoals.indexOf(goal);
     return i < 0 ? null : i + 1;
+  }
+
+  /// Wichtigkeits-Score eines offenen Ziels (Rang + Dauer seit Eintragen).
+  GoalScore scoreOf(Goal goal) => GoalScore.compute(
+        rank: rankOf(goal),
+        rankedCount: rankedGoals.length,
+        createdAt: goal.createdAt,
+        now: now,
+      );
+
+  /// Offene Ziele nach Score sortiert, höchster zuerst (bei Gleichstand nach Rang).
+  List<Goal> get goalsByScore {
+    final open = openGoals;
+    final scores = {for (final g in open) g.id: scoreOf(g).total};
+    final order = {for (final (i, g) in open.indexed) g.id: i};
+    return open
+      ..sort((a, b) {
+        final c = scores[b.id]!.compareTo(scores[a.id]!);
+        return c != 0 ? c : order[a.id]!.compareTo(order[b.id]!);
+      });
   }
 
   DateTime get currentWeekStart => weekStartOf(now);
@@ -170,7 +191,7 @@ class AppState extends ChangeNotifier {
       createdAt: now,
       subtasks: [
         for (final s in subtasks)
-          if (s.trim().isNotEmpty) Subtask(id: _newId(), title: s.trim()),
+          if (s.trim().isNotEmpty) Subtask(id: _newId(), title: s.trim(), createdAt: now),
       ],
     );
     _goals.add(goal);
@@ -193,7 +214,7 @@ class AppState extends ChangeNotifier {
 
   void addSubtask(Goal goal, String title) {
     if (title.trim().isEmpty) return;
-    goal.subtasks.add(Subtask(id: _newId(), title: title.trim()));
+    goal.subtasks.add(Subtask(id: _newId(), title: title.trim(), createdAt: now));
     _save();
   }
 

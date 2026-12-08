@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +9,8 @@ import '../theme.dart';
 import '../widgets/category_widgets.dart';
 import '../widgets/common.dart';
 import '../widgets/completion.dart';
+import '../widgets/open_since.dart';
+import '../widgets/score_badge.dart';
 
 class GoalDetailScreen extends StatelessWidget {
   const GoalDetailScreen({super.key, required this.goalId});
@@ -22,17 +25,21 @@ class GoalDetailScreen extends StatelessWidget {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('Ziel gelöscht.')));
     }
     final theme = Theme.of(context);
-    final color = goalColor(state, goal);
     final category = state.categoryOf(goal);
     final rank = state.rankOf(goal);
     final total = goal.subtasks.length;
     final done = goal.doneSubtaskCount;
+    final meta = theme.textTheme.labelMedium?.copyWith(color: context.muted);
 
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(CupertinoIcons.back),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: const Icon(CupertinoIcons.ellipsis),
             onSelected: (v) => switch (v) {
               'edit' => _edit(context, goal),
               'category' => _changeCategory(context, goal),
@@ -40,115 +47,93 @@ class GoalDetailScreen extends StatelessWidget {
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'edit', child: Text('Bearbeiten')),
-              PopupMenuItem(value: 'category', child: Text('Kategorie ändern')),
+              PopupMenuItem(value: 'category', child: Text('Kategorie')),
               PopupMenuItem(value: 'delete', child: Text('Löschen')),
             ],
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          // Kopfkarte in der Farbe des Ziels
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [color, Color.lerp(color, Colors.black, 0.35)!],
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (rank != null) Text('#$rank', style: meta),
+              GestureDetector(
+                onTap: () => _changeCategory(context, goal),
+                child: category != null
+                    ? CategoryPill(category: category)
+                    : Text('+ Kategorie', style: meta),
+              ),
+              if (goal.isDone)
+                Text('Fertig ${shortDate(goal.completedAt!)}', style: meta)
+              else
+                OpenSince(goal: goal, prefix: true),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(goal.title, style: theme.textTheme.headlineMedium),
+          if (goal.note.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(goal.note,
+                style: theme.textTheme.bodyLarge?.copyWith(color: context.muted)),
+          ],
+          if (!goal.isDone) ...[
+            const SizedBox(height: 32),
+            Group(
+              padding: const EdgeInsets.all(18),
+              children: [ScoreBreakdown(score: state.scoreOf(goal))],
+            ),
+          ],
+          SectionHeader(
+            'Unterpunkte',
+            trailing: total == 0
+                ? null
+                : Text('$done/$total', style: meta),
+          ),
+          if (total > 0) ...[
+            ThinBar(value: done / total, height: 4),
+            const SizedBox(height: 12),
+          ],
+          Group(
+            padding: const EdgeInsets.only(left: 8, right: 4),
+            children: [
+          for (final s in goal.subtasks) _SubtaskTile(goal: goal, sub: s),
+          InkWell(
+            onTap: () async {
+              final t = await askText(context, title: 'Neuer Unterpunkt');
+              if (t != null && context.mounted) {
+                context.read<AppState>().addSubtask(goal, t);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  SizedBox(
+                      width: 44,
+                      child: Icon(CupertinoIcons.add, size: 18, color: context.muted)),
+                  Text('Hinzufügen',
+                      style: theme.textTheme.bodyLarge?.copyWith(color: context.muted)),
+                ],
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (rank != null) _HeaderPill(text: 'Prio #$rank'),
-                    GestureDetector(
-                      onTap: () => _changeCategory(context, goal),
-                      child: category != null
-                          ? CategoryPill(category: category, onDark: true)
-                          : const _HeaderPill(text: '+ Kategorie'),
-                    ),
-                    _HeaderPill(
-                      text: goal.isDone
-                          ? 'Fertig seit ${dayAndDate(goal.completedAt!)}'
-                          : 'Seit ${shortDate(goal.createdAt)}${goal.createdAt.year}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(goal.title,
-                    style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
-                if (goal.note.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(goal.note,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
-                ],
-                if (total > 0) ...[
-                  const SizedBox(height: 18),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: done / total),
-                      duration: const Duration(milliseconds: 500),
-                      builder: (_, v, _) => LinearProgressIndicator(
-                        value: v,
-                        minHeight: 8,
-                        color: Colors.white,
-                        backgroundColor: Colors.white.withValues(alpha: 0.2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('$done von $total Unterpunkten erledigt',
-                      style: theme.textTheme.labelMedium?.copyWith(color: Colors.white)),
-                ],
-              ],
-            ),
           ),
-          const SectionHeader('Unterpunkte'),
-          Card(
-            child: Column(
-              children: [
-                for (final s in goal.subtasks) ...[
-                  _SubtaskTile(goal: goal, sub: s, color: color),
-                  const Divider(height: 1, indent: 60),
-                ],
-                ListTile(
-                  leading: Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Icon(Icons.add_rounded, color: color),
-                  ),
-                  title: Text('Unterpunkt hinzufügen', style: TextStyle(color: color)),
-                  onTap: () async {
-                    final t = await askText(context,
-                        title: 'Neuer Unterpunkt', hint: 'z. B. Kapitel 1 schreiben');
-                    if (t != null && context.mounted) {
-                      context.read<AppState>().addSubtask(goal, t);
-                    }
-                  },
-                ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 32),
           goal.isDone
-              ? OutlinedButton.icon(
+              ? OutlinedButton(
                   onPressed: () => toggleGoal(context, goal),
-                  icon: const Icon(Icons.undo_rounded),
-                  label: const Text('Wieder öffnen'),
+                  child: const Text('Wieder öffnen'),
                 )
-              : FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: color),
+              : FilledButton(
                   onPressed: () => toggleGoal(context, goal),
-                  icon: const Icon(Icons.emoji_events_rounded),
-                  label: const Text('Ganzes Ziel abschließen'),
+                  child: const Text('Ziel abschließen'),
                 ),
         ],
       ),
@@ -194,10 +179,8 @@ class GoalDetailScreen extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.delete_outline_rounded),
         title: const Text('Ziel löschen?'),
-        content: const Text(
-            'Das Ziel und alle Unterpunkte werden entfernt – auch aus dem Verlauf.'),
+        content: const Text('Auch aus dem Verlauf.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
@@ -212,67 +195,43 @@ class GoalDetailScreen extends StatelessWidget {
 }
 
 class _SubtaskTile extends StatelessWidget {
-  const _SubtaskTile({required this.goal, required this.sub, required this.color});
+  const _SubtaskTile({required this.goal, required this.sub});
 
   final Goal goal;
   final Subtask sub;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListTile(
-      contentPadding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
-      leading: DoneCheck(
-          done: sub.isDone, color: color, onTap: () => toggleSubtask(context, sub)),
-      title: Text(
-        sub.title,
-        style: sub.isDone
-            ? TextStyle(
-                decoration: TextDecoration.lineThrough, color: theme.colorScheme.outline)
-            : null,
-      ),
-      subtitle: sub.isDone ? Text('Erledigt ${dayAndDate(sub.completedAt!)}') : null,
-      trailing: PopupMenuButton<String>(
-        icon: Icon(Icons.more_vert_rounded, color: theme.colorScheme.outline),
-        onSelected: (v) async {
-          final state = context.read<AppState>();
-          if (v == 'delete') {
-            state.deleteSubtask(goal, sub);
-          } else {
-            final t = await askText(context, title: 'Umbenennen', initial: sub.title);
-            if (t != null) state.renameSubtask(sub, t);
-          }
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
-          PopupMenuItem(value: 'delete', child: Text('Löschen')),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderPill extends StatelessWidget {
-  const _HeaderPill({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context)
-            .textTheme
-            .labelMedium
-            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-      ),
+    return Row(
+      children: [
+        DoneCheck(done: sub.isDone, onTap: () => toggleSubtask(context, sub)),
+        Expanded(
+          child: Text(
+            sub.title,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              color: sub.isDone ? context.muted : null,
+              decoration: sub.isDone ? TextDecoration.lineThrough : null,
+            ),
+          ),
+        ),
+        PopupMenuButton<String>(
+          icon: Icon(CupertinoIcons.ellipsis, size: 18, color: context.muted),
+          onSelected: (v) async {
+            final state = context.read<AppState>();
+            if (v == 'delete') {
+              state.deleteSubtask(goal, sub);
+            } else {
+              final t = await askText(context, title: 'Umbenennen', initial: sub.title);
+              if (t != null) state.renameSubtask(sub, t);
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+            PopupMenuItem(value: 'delete', child: Text('Löschen')),
+          ],
+        ),
+      ],
     );
   }
 }

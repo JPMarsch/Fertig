@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +8,8 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/category_widgets.dart';
 import '../widgets/common.dart';
+import '../widgets/open_since.dart';
+import '../widgets/score_badge.dart';
 import '../widgets/swipe_card.dart';
 import 'goal_detail_screen.dart';
 
@@ -23,7 +26,9 @@ class _PriorityScreenState extends State<PriorityScreen> {
 
   void _start({required bool all}) {
     final state = context.read<AppState>();
-    final ranked = all ? <String>[] : state.rankedGoals.map((g) => g.id).toList();
+    final ranked = all
+        ? <String>[]
+        : state.rankedGoals.map((g) => g.id).toList();
     final toRank = all
         ? state.openGoals.map((g) => g.id).toList()
         : state.unrankedGoals.map((g) => g.id).toList();
@@ -41,8 +46,6 @@ class _PriorityScreenState extends State<PriorityScreen> {
     if (s.isDone) {
       context.read<AppState>().setPriority(s.ranked);
       setState(() => _session = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Rangliste aktualisiert.')));
     } else {
       setState(() {});
     }
@@ -52,7 +55,7 @@ class _PriorityScreenState extends State<PriorityScreen> {
   Widget build(BuildContext context) {
     final s = _session;
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 200),
       child: s == null
           ? _RankingList(key: const ValueKey('list'), onStart: _start)
           : _SwipeView(
@@ -75,69 +78,80 @@ class _RankingList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final theme = Theme.of(context);
     final ranked = state.rankedGoals;
     final unranked = state.unrankedGoals;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Prioritäten'),
+        title: const Text('Prio'),
         actions: [
           if (ranked.length > 1)
             IconButton(
-              tooltip: 'Alles neu sortieren',
-              icon: const Icon(Icons.restart_alt_rounded),
+              tooltip: 'Neu sortieren',
+              icon: const Icon(CupertinoIcons.arrow_2_circlepath),
               onPressed: () => onStart(all: true),
             ),
+          const SizedBox(width: 8),
         ],
       ),
       body: ranked.isEmpty && unranked.isEmpty
           ? const Center(
               child: EmptyState(
-                icon: Icons.swipe_rounded,
-                title: 'Noch nichts zu sortieren',
-                text: 'Lege im Tab „Ziele“ ein paar Langzeitziele an – dann ordnest du sie hier per Swipe.',
+                icon: CupertinoIcons.arrow_up_arrow_down,
+                title: 'Nichts zu sortieren',
               ),
             )
           : CustomScrollView(
               slivers: [
                 if (unranked.isNotEmpty)
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                     sliver: SliverToBoxAdapter(
-                      child: _SwipeBanner(
-                        count: unranked.length,
-                        onTap: () => onStart(all: false),
+                      child: FilledButton(
+                        onPressed: () => onStart(all: false),
+                        child: Text(
+                          unranked.length == 1
+                              ? '1 neues Ziel einordnen'
+                              : '${unranked.length} neue Ziele einordnen',
+                        ),
                       ),
                     ),
                   ),
                 if (ranked.isNotEmpty) ...[
                   const SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    padding: EdgeInsets.symmetric(horizontal: 20),
                     sliver: SliverToBoxAdapter(
-                      child: SectionHeader('Rangliste'),
+                      child: SectionHeader('Rang', trailing: _ScoreLabel()),
                     ),
                   ),
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    sliver: SliverReorderableList(
-                      itemCount: ranked.length,
-                      onReorderItem: state.moveRanked,
-                      itemBuilder: (ctx, i) => ReorderableDelayedDragStartListener(
-                        key: ValueKey(ranked[i].id),
-                        index: i,
-                        child: _RankTile(goal: ranked[i], rank: i + 1),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                    sliver: DecoratedSliver(
+                      decoration: BoxDecoration(
+                        color: context.fill,
+                        borderRadius: BorderRadius.circular(22),
                       ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                      child: Text(
-                        'Lange drücken und ziehen zum Feinjustieren.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      sliver: SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverReorderableList(
+                          itemCount: ranked.length,
+                          onReorderItem: state.moveRanked,
+                          proxyDecorator: (child, _, _) => Material(
+                            color: context.fill,
+                            borderRadius: BorderRadius.circular(16),
+                            child: child,
+                          ),
+                          itemBuilder: (ctx, i) =>
+                              ReorderableDelayedDragStartListener(
+                                key: ValueKey(ranked[i].id),
+                                index: i,
+                                child: _RankTile(
+                                  goal: ranked[i],
+                                  rank: i + 1,
+                                  last: i == ranked.length - 1,
+                                ),
+                              ),
+                        ),
                       ),
                     ),
                   ),
@@ -148,107 +162,82 @@ class _RankingList extends StatelessWidget {
   }
 }
 
-class _SwipeBanner extends StatelessWidget {
-  const _SwipeBanner({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
+class _ScoreLabel extends StatelessWidget {
+  const _ScoreLabel();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            colors: [AppColors.forest, AppColors.forestDeep],
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(Icons.swipe_rounded, color: AppColors.mint, size: 28),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        count == 1 ? '1 Ziel ohne Prio' : '$count Ziele ohne Prio',
-                        style: theme.textTheme.titleMedium?.copyWith(color: Colors.white),
-                      ),
-                      const SizedBox(height: 2),
-                      Text('Jetzt einordnen – per Swipe',
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: Colors.white.withValues(alpha: 0.75))),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    'SCORE',
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: context.muted,
+      letterSpacing: 1.4,
+      fontWeight: FontWeight.w600,
+    ),
+  );
 }
 
 class _RankTile extends StatelessWidget {
-  const _RankTile({required this.goal, required this.rank});
+  const _RankTile({required this.goal, required this.rank, required this.last});
 
   final Goal goal;
   final int rank;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
-    final color = goalColor(state, goal);
     final category = state.categoryOf(goal);
-    final top = rank <= 3;
 
-    return Card(
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-        leading: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: top ? color : color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text('$rank',
-              style: theme.textTheme.titleMedium?.copyWith(
-                  color: top ? Colors.white : color, fontWeight: FontWeight.w800)),
+    return InkWell(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => GoalDetailScreen(goalId: goal.id)),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: last ? null : Border(bottom: BorderSide(color: context.line)),
         ),
-        title: Text(goal.title, style: theme.textTheme.titleMedium),
-        subtitle: category == null
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: CategoryPill(category: category)),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 36,
+              child: Text(
+                '$rank',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: rank == 1 ? AppColors.accent : context.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-        trailing: Icon(Icons.drag_indicator_rounded, color: theme.colorScheme.outline),
-        onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => GoalDetailScreen(goalId: goal.id))),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(goal.title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (category != null) ...[
+                        Flexible(child: CategoryPill(category: category)),
+                        const SizedBox(width: 10),
+                      ],
+                      OpenSince(goal: goal),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            ScoreBadge(score: state.scoreOf(goal)),
+            const SizedBox(width: 8),
+            Icon(
+              CupertinoIcons.line_horizontal_3,
+              size: 18,
+              color: context.muted,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -256,7 +245,7 @@ class _RankTile extends StatelessWidget {
 
 // ------------------------------------------------------------------ Swipen
 
-class _SwipeView extends StatefulWidget {
+class _SwipeView extends StatelessWidget {
   const _SwipeView({
     super.key,
     required this.session,
@@ -269,73 +258,98 @@ class _SwipeView extends StatefulWidget {
   final VoidCallback onCancel;
 
   @override
-  State<_SwipeView> createState() => _SwipeViewState();
-}
-
-class _SwipeViewState extends State<_SwipeView> {
-  final _card = GlobalKey<SwipeCardState>();
-
-  @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
-    final s = widget.session;
+    final s = session;
     final current = state.goalById(s.current!)!;
     final opponent = state.goalById(s.opponent!)!;
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
+          icon: const Icon(CupertinoIcons.xmark),
           tooltip: 'Abbrechen',
-          onPressed: widget.onCancel,
+          onPressed: onCancel,
         ),
-        title: Text('Ziel ${s.placed + 1} von ${s.total}',
-            style: theme.textTheme.titleMedium),
+        title: Text(
+          '${s.placed + 1} / ${s.total}',
+          style: theme.textTheme.labelLarge?.copyWith(color: context.muted),
+        ),
         centerTitle: true,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(
-            value: s.placed / s.total,
-            backgroundColor: Colors.transparent,
-          ),
-        ),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Vergleichsziel
-              Text('Ist dieses Ziel wichtiger als …',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              const SizedBox(height: 10),
-              _OpponentCard(goal: opponent),
-              const SizedBox(height: 18),
+              ThinBar(value: s.placed / s.total, height: 3),
+              const SizedBox(height: 20),
+              Group(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'WICHTIGER ALS',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: context.muted,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          opponent.title,
+                          key: ValueKey(opponent.id),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
               Expanded(
-                child: SwipeCard(
-                  key: _card,
-                  onSwiped: widget.onAnswer,
-                  child: _GoalSwipeFace(goal: current),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Angedeuteter Stapel hinter der Karte.
+                    Positioned.fill(
+                      top: 18,
+                      bottom: -10,
+                      left: 18,
+                      right: 18,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: context.fill,
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      bottom: 8,
+                      child: SwipeCard(
+                        onSwiped: onAnswer,
+                        child: _GoalSwipeFace(goal: current),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _RoundButton(
-                    icon: Icons.arrow_downward_rounded,
-                    label: 'Niedriger',
-                    color: const Color(0xFFE0574F),
-                    onTap: () => _card.currentState?.swipe(false),
-                  ),
-                  _RoundButton(
-                    icon: Icons.arrow_upward_rounded,
-                    label: 'Höher',
-                    color: const Color(0xFF2E9E6E),
-                    onTap: () => _card.currentState?.swipe(true),
-                  ),
+                  _HintPill(left: true),
+                  SizedBox(width: 10),
+                  _HintPill(left: false),
                 ],
               ),
             ],
@@ -346,42 +360,37 @@ class _SwipeViewState extends State<_SwipeView> {
   }
 }
 
-class _OpponentCard extends StatelessWidget {
-  const _OpponentCard({required this.goal});
+/// Zeigt die Wischrichtungen an (keine Buttons).
+class _HintPill extends StatelessWidget {
+  const _HintPill({required this.left});
 
-  final Goal goal;
+  final bool left;
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final theme = Theme.of(context);
-    final color = goalColor(state, goal);
-    final rank = state.rankOf(goal);
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      child: Container(
-        key: ValueKey(goal.id),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withValues(alpha: 0.5), width: 1.5),
-        ),
-        child: Row(
-          children: [
-            GoalDot(color, size: 12),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(goal.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium),
-            ),
-            if (rank != null)
-              Text('#$rank',
-                  style: theme.textTheme.labelLarge?.copyWith(color: color)),
-          ],
-        ),
+    final color = left ? context.muted : AppColors.accent;
+    final style = Theme.of(
+      context,
+    ).textTheme.labelLarge?.copyWith(color: color);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: left ? context.fill : AppColors.accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: left
+            ? [
+                Icon(CupertinoIcons.arrow_left, size: 14, color: color),
+                const SizedBox(width: 6),
+                Text('Nein', style: style),
+              ]
+            : [
+                Text('Ja', style: style),
+                const SizedBox(width: 6),
+                Icon(CupertinoIcons.arrow_right, size: 14, color: color),
+              ],
       ),
     );
   }
@@ -396,114 +405,63 @@ class _GoalSwipeFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
-    final color = goalColor(state, goal);
     final category = state.categoryOf(goal);
     final total = goal.subtasks.length;
+    // Karte invertiert: schwarz im hellen, weiß im dunklen Modus.
+    final bg = context.ink;
+    final fg = theme.scaffoldBackgroundColor;
 
     return Container(
       width: double.infinity,
       height: double.infinity,
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
+        color: bg,
         borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color, Color.lerp(color, Colors.black, 0.4)!],
-        ),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: 0.35),
+            color: Colors.black.withValues(alpha: 0.12),
             blurRadius: 30,
-            offset: const Offset(0, 14),
+            offset: const Offset(0, 12),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (category != null) CategoryPill(category: category, onDark: true),
+          if (category != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GoalDot(Color(category.colorValue), size: 6),
+                const SizedBox(width: 6),
+                Text(
+                  category.name,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: fg.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
           const Spacer(),
-          Text(goal.title,
-              style: theme.textTheme.displaySmall
-                  ?.copyWith(color: Colors.white, fontSize: 34, height: 1.1)),
-          if (goal.note.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(goal.note,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge
-                    ?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
-          ],
-          const SizedBox(height: 18),
           Text(
-            total == 0
-                ? 'Keine Unterpunkte'
-                : '${goal.doneSubtaskCount} von $total Unterpunkten erledigt',
-            style: theme.textTheme.labelLarge
-                ?.copyWith(color: Colors.white.withValues(alpha: 0.8)),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Icon(Icons.arrow_back_rounded,
-                  color: Colors.white.withValues(alpha: 0.6), size: 18),
-              const SizedBox(width: 6),
-              Text('niedriger',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: Colors.white.withValues(alpha: 0.6))),
-              const Spacer(),
-              Text('höher',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: Colors.white.withValues(alpha: 0.6))),
-              const SizedBox(width: 6),
-              Icon(Icons.arrow_forward_rounded,
-                  color: Colors.white.withValues(alpha: 0.6), size: 18),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Material(
-          color: theme.colorScheme.surfaceContainerLow,
-          shape: CircleBorder(side: BorderSide(color: color.withValues(alpha: 0.4), width: 2)),
-          elevation: 2,
-          shadowColor: color.withValues(alpha: 0.3),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 68,
-              height: 68,
-              child: Icon(icon, color: color, size: 32),
+            goal.title,
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: fg,
+              height: 1.05,
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(label, style: theme.textTheme.labelLarge?.copyWith(color: color)),
-      ],
+          if (total > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              '${goal.doneSubtaskCount}/$total',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: fg.withValues(alpha: 0.5),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'demo.dart';
@@ -60,18 +62,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   // Beim Zurückkehren in die App neu zeichnen, damit ein Wochenwechsel
-  // (Montag) sofort sichtbar wird und der Plan gesperrt ist.
+  // (Montag) sofort sichtbar wird.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) setState(() {});
+  }
+
+  void _select(int i) {
+    if (i != _index) HapticFeedback.selectionClick();
+    setState(() => _index = i);
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       WeekScreen(
-        onOpenPriorities: () => setState(() => _index = 2),
-        onOpenGoals: () => setState(() => _index = 1),
+        onOpenPriorities: () => _select(2),
+        onOpenGoals: () => _select(1),
       ),
       const GoalsScreen(),
       const PriorityScreen(),
@@ -79,18 +86,75 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ];
     return Scaffold(
       body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 160),
         child: KeyedSubtree(key: ValueKey(_index), child: pages[_index]),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today_rounded), label: 'Woche'),
-          NavigationDestination(icon: Icon(Icons.flag_outlined), selectedIcon: Icon(Icons.flag_rounded), label: 'Ziele'),
-          NavigationDestination(icon: Icon(Icons.swipe_outlined), selectedIcon: Icon(Icons.swipe_rounded), label: 'Prio'),
-          NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights_rounded), label: 'Verlauf'),
-        ],
+      bottomNavigationBar: _TabBar(index: _index, onSelect: _select),
+    );
+  }
+}
+
+/// Schlichte Tab-Leiste am unteren Rand: nur Icons, aktiver Tab in voller Farbe.
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.index, required this.onSelect});
+
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  static const _items = [
+    (CupertinoIcons.calendar, 'Woche'),
+    (CupertinoIcons.flag, 'Ziele'),
+    (CupertinoIcons.arrow_up_arrow_down, 'Prio'),
+    (CupertinoIcons.chart_bar, 'Analyse'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        border: Border(top: BorderSide(color: context.line, width: 0.5)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              for (final (i, (icon, label)) in _items.indexed)
+                Expanded(
+                  child: Semantics(
+                    label: label,
+                    button: true,
+                    selected: i == index,
+                    child: Tooltip(
+                      message: label,
+                      child: InkWell(
+                        onTap: () => onSelect(i),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon,
+                                size: 24, color: i == index ? context.ink : context.muted),
+                            const SizedBox(height: 6),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i == index ? AppColors.accent : Colors.transparent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

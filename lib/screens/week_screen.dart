@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,10 +8,12 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/completion.dart';
+import '../widgets/open_since.dart';
+import '../widgets/score_badge.dart';
 import '../widgets/week_hero.dart';
 import 'goal_detail_screen.dart';
 
-/// Startseite: laufende Woche, gesperrter Wochenfokus, Erledigtes.
+/// Startseite: laufende Woche, nächste Schritte nach Score, Erledigtes.
 class WeekScreen extends StatelessWidget {
   const WeekScreen({super.key, required this.onOpenPriorities, required this.onOpenGoals});
 
@@ -25,103 +28,53 @@ class WeekScreen extends StatelessWidget {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
     final result = state.currentWeek;
-    final next = state.openGoals.take(nextCount).toList();
-    final nothingDone =
-        result.completedGoals.isEmpty && result.completedSubtasks.isEmpty;
+    final next = state.goalsByScore.take(nextCount).toList();
+    final unranked = state.unrankedGoals.length;
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
-              child: Row(
-                children: [
-                  Text('Fertig', style: theme.textTheme.headlineMedium),
-                  Text('.',
-                      style: theme.textTheme.headlineMedium
-                          ?.copyWith(color: AppColors.amber)),
-                  const Spacer(),
-                  Text(weekLabel(state.currentWeekStart).split(' · ').last,
-                      style: theme.textTheme.labelLarge
-                          ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                ],
-              ),
+            Row(
+              children: [
+                Text('Fertig', style: theme.textTheme.headlineMedium),
+                const Spacer(),
+                Text('KW ${isoWeekNumber(state.currentWeekStart)}',
+                    style: theme.textTheme.labelLarge?.copyWith(color: context.muted)),
+              ],
             ),
-            WeekHero(result: result, now: state.now, streak: state.streak),
+            const SizedBox(height: 28),
+            Group(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+              children: [WeekHero(result: result, now: state.now, streak: state.streak)],
+            ),
             SectionHeader(
               'Als Nächstes',
-              trailing: state.unrankedGoals.isNotEmpty && state.openGoals.length > 1
-                  ? TextButton.icon(
-                      onPressed: onOpenPriorities,
-                      icon: const Icon(Icons.swipe_rounded, size: 18),
-                      label: const Text('Priorisieren'),
-                    )
+              trailing: unranked > 0 && state.openGoals.length > 1
+                  ? _Link(text: '$unranked einordnen', onTap: onOpenPriorities)
                   : null,
             ),
             if (next.isEmpty)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.flag_rounded),
-                  title: const Text('Keine offenen Ziele'),
-                  subtitle: const Text('Lege ein Langzeitziel an.'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: onOpenGoals,
-                ),
-              )
+              _Link(text: 'Ziel anlegen', onTap: onOpenGoals, big: true)
             else
-              Card(
-                child: Column(
-                  children: [
-                    for (final (i, goal) in next.indexed) ...[
-                      if (i > 0) const Divider(height: 1, indent: 60),
-                      _NextStepTile(goal: goal),
-                    ],
-                  ],
-                ),
+              Group(
+                padding: const EdgeInsets.only(left: 8, right: 16),
+                children: [for (final goal in next) _NextStepTile(goal: goal)],
               ),
-            if (state.openGoals.length > next.length)
-              Align(
-                child: TextButton(
-                  onPressed: onOpenGoals,
-                  child: Text('Alle ${state.openGoals.length} Ziele ansehen'),
-                ),
+            if (result.completedGoals.isNotEmpty || result.completedSubtasks.isNotEmpty) ...[
+              const SectionHeader('Diese Woche'),
+              Group(
+                padding: const EdgeInsets.only(left: 8, right: 16),
+                children: [
+                  for (final g in result.completedGoals)
+                    _DoneRow(title: g.title, subtitle: 'Ganzes Ziel', strong: true),
+                  for (final (g, s) in result.completedSubtasks)
+                    _DoneRow(title: s.title, subtitle: g.title),
+                ],
               ),
-            const SectionHeader('Diese Woche fertig'),
-            if (nothingDone)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.bolt_rounded),
-                  title: const Text('Noch nichts abgehakt'),
-                  subtitle: const Text('Ein kleiner Unterpunkt reicht für den Anfang.'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: onOpenGoals,
-                ),
-              )
-            else
-              Card(
-                child: Column(
-                  children: [
-                    for (final g in result.completedGoals)
-                      _DoneTile(
-                        color: goalColor(state, g),
-                        icon: Icons.emoji_events_rounded,
-                        title: g.title,
-                        subtitle: 'Ganzes Ziel · ${dayAndDate(g.completedAt!)}',
-                        highlight: true,
-                      ),
-                    for (final (g, s) in result.completedSubtasks)
-                      _DoneTile(
-                        color: goalColor(state, g),
-                        icon: Icons.check_rounded,
-                        title: s.title,
-                        subtitle: '${g.title} · ${dayAndDate(s.completedAt!)}',
-                      ),
-                  ],
-                ),
-              ),
+            ],
           ],
         ),
       ),
@@ -129,35 +82,75 @@ class WeekScreen extends StatelessWidget {
   }
 }
 
-class _DoneTile extends StatelessWidget {
-  const _DoneTile({
-    required this.color,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.highlight = false,
-  });
+class _Link extends StatelessWidget {
+  const _Link({required this.text, required this.onTap, this.big = false});
 
-  final Color color;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool highlight;
+  final String text;
+  final VoidCallback onTap;
+  final bool big;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: highlight ? AppColors.amber : color.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(12),
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: big ? 12 : 0),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(text,
+                  overflow: TextOverflow.ellipsis,
+                  style: (big ? theme.textTheme.titleMedium : theme.textTheme.labelMedium)
+                      ?.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(width: 2),
+            Icon(CupertinoIcons.chevron_right, size: big ? 16 : 12, color: AppColors.accent),
+          ],
         ),
-        child: Icon(icon, size: 20, color: highlight ? Colors.white : color),
       ),
-      title: Text(title),
-      subtitle: Text(subtitle),
+    );
+  }
+}
+
+class _DoneRow extends StatelessWidget {
+  const _DoneRow({required this.title, required this.subtitle, this.strong = false});
+
+  final String title;
+  final String subtitle;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 44,
+            child: Icon(
+              strong ? CupertinoIcons.checkmark_seal_fill : CupertinoIcons.checkmark,
+              size: 18,
+              color: strong ? AppColors.accent : context.muted,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                        color: context.muted, decoration: TextDecoration.lineThrough)),
+                Text(subtitle,
+                    style: theme.textTheme.labelSmall?.copyWith(color: context.muted)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -172,34 +165,54 @@ class _NextStepTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final theme = Theme.of(context);
-    final color = goalColor(state, goal);
-    final rank = state.rankOf(goal);
     final sub = goal.subtasks.where((s) => !s.isDone).firstOrNull;
 
-    return ListTile(
-      contentPadding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
-      leading: DoneCheck(
-        done: false,
-        color: color,
-        onTap: () => sub == null ? toggleGoal(context, goal) : toggleSubtask(context, sub),
-      ),
-      title: Text(sub?.title ?? 'Ziel abschließen'),
-      subtitle: Row(
-        children: [
-          if (rank != null) ...[
-            Text('#$rank',
-                style: theme.textTheme.labelMedium
-                    ?.copyWith(color: color, fontWeight: FontWeight.w800)),
-            const SizedBox(width: 6),
-          ] else ...[
-            GoalDot(color, size: 8),
-            const SizedBox(width: 6),
-          ],
-          Expanded(child: Text(goal.title, overflow: TextOverflow.ellipsis)),
-        ],
-      ),
+    return InkWell(
       onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => GoalDetailScreen(goalId: goal.id))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            DoneCheck(
+              done: false,
+              onTap: () =>
+                  sub == null ? toggleGoal(context, goal) : toggleSubtask(context, sub),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(sub?.title ?? 'Abschließen',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      if (state.categoryOf(goal) != null) ...[
+                        GoalDot(goalColor(state, goal), size: 6),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(goal.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium
+                                ?.copyWith(color: context.muted)),
+                      ),
+                      const SizedBox(width: 10),
+                      OpenSince(goal: goal),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            ScoreBadge(score: state.scoreOf(goal)),
+          ],
+        ),
+      ),
     );
   }
 }
