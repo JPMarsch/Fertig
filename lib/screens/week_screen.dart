@@ -183,7 +183,7 @@ class _NextStepTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(sub?.title ?? 'Abschließen',
+                  Text(sub?.title ?? goal.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge),
@@ -194,14 +194,16 @@ class _NextStepTile extends StatelessWidget {
                         GoalDot(goalColor(state, goal), size: 6),
                         const SizedBox(width: 6),
                       ],
-                      Flexible(
-                        child: Text(goal.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium
-                                ?.copyWith(color: context.muted)),
-                      ),
-                      const SizedBox(width: 10),
+                      if (sub != null) ...[
+                        Flexible(
+                          child: Text(goal.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium
+                                  ?.copyWith(color: context.muted)),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       OpenSince(goal: goal),
                     ],
                   ),
